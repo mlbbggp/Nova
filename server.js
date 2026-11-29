@@ -7,7 +7,7 @@ const path = require("path");
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
-const API_URL = (process.env.FREELLM_API_URL || "").trim();
+const API_URL_INPUT = (process.env.FREELLM_API_URL || "").trim();
 const API_KEY = (process.env.FREELLM_API_KEY || "").trim();
 const MODEL = (process.env.FREELLM_MODEL || "").trim();
 const SYSTEM_PROMPT = process.env.SYSTEM_PROMPT ||
@@ -43,25 +43,37 @@ const chatLimiter = rateLimit({
   message: { error: "Too many requests. Please wait a moment and try again." }
 });
 
-function configurationReady() {
-  return Boolean(API_URL && API_KEY && MODEL);
-}
-
-function validApiUrl(value) {
+function resolveChatUrl(value) {
+  if (!value) return "";
   try {
     const url = new URL(value);
-    return url.protocol === "https:" ||
-      (url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname));
+    if (url.protocol !== "https:" &&
+        !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) return "";
+    // Accept either the full endpoint, the /v1 base URL, or the gateway origin.
+    let pathname = url.pathname.replace(/\/+$/, "");
+    if (pathname.endsWith("/chat/completions")) return url.toString();
+    if (pathname.endsWith("/v1")) url.pathname = `${pathname}/chat/completions`;
+    else url.pathname = `${pathname}/v1/chat/completions`;
+    return url.toString();
   } catch {
-    return false;
+    return "";
   }
+}
+
+const CHAT_URL = resolveChatUrl(API_URL_INPUT);
+
+function configurationReady() {
+  return Boolean(CHAT_URL && API_KEY && MODEL);
 }
 
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
     configured: configurationReady(),
-    model: MODEL || null
+    model: MODEL || null,
+    endpointConfigured: Boolean(CHAT_URL),
+    keyConfigured: Boolean(API_KEY),
+    modelConfigured: Boolean(MODEL)
   });
 });
 
@@ -69,12 +81,6 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
   if (!configurationReady()) {
     return res.status(503).json({
       error: "The AI gateway is not configured. Add FREELLM_API_URL, FREELLM_API_KEY, and FREELLM_MODEL in your Render environment variables."
-    });
-  }
-
-  if (!validApiUrl(API_URL)) {
-    return res.status(500).json({
-      error: "FREELLM_API_URL must be a valid HTTPS URL (HTTP is allowed only for localhost)."
     });
   }
 
@@ -97,7 +103,7 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
   const timeout = setTimeout(() => controller.abort(), 60000);
 
   try {
-    const upstream = await fetch(API_URL, {
+    const upstream = await fetch(CHAT_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -124,8 +130,9 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
       const safeMessage = typeof providerMessage === "string"
         ? providerMessage.slice(0, 500)
         : `Gateway returned HTTP ${upstream.status}.`;
+      console.error(`FreeLLMAPI returned HTTP ${upstream.status}: ${safeMessage}`);
       return res.status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502)
-        .json({ error: safeMessage });
+        .json({ error: `FreeLLMAPI HTTP ${upstream.status}: ${safeMessage}` });
     }
 
     const content =
@@ -141,9 +148,11 @@ app.post("/api/chat", chatLimiter, async (req, res) => {
 
     return res.json({ reply: content.trim(), model: MODEL });
   } catch (error) {
+    const code = error.cause?.code || error.code || "UNKNOWN";
     const message = error.name === "AbortError"
-      ? "The AI gateway took too long to respond. Please try again."
-      : "Could not connect to the AI gateway. Check the endpoint and server logs.";
+      ? "FreeLLMAPI timed out after 60 seconds. Check that the gateway is reachable."
+      : `Connection to FreeLLMAPI failed (${code}). Verify the public gateway URL and Render outbound access.`;
+    console.error(`FreeLLMAPI connection error [${code}]: ${error.message}`);
     return res.status(502).json({ error: message });
   } finally {
     clearTimeout(timeout);
@@ -156,5 +165,6 @@ app.get("*", (_req, res) => {
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`AI Chatbot listening on port ${PORT}`);
-  console.log(`Gateway configured: ${configurationReady()}`);
+  console.log(`FreeLLMAPI configured: ${configurationReady()}`);
+  console.log(`FreeLLMAPI endpoint: ${CHAT_URL ? new URL(CHAT_URL).origin + new URL(CHAT_URL).pathname : "MISSING_OR_INVALID"}`);
 });

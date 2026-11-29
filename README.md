@@ -31,12 +31,12 @@ A responsive HTML/CSS/JavaScript chatbot with a Node.js/Express backend proxy fo
 4. Fill in the gateway settings:
 
    ```env
-   FREELLM_API_URL=https://YOUR-GATEWAY-HOST/v1/chat/completions
-   FREELLM_API_KEY=your_private_api_key
-   FREELLM_MODEL=your_model_id
+   FREELLM_API_URL=https://YOUR-PUBLIC-FREELLMAPI-HOST/v1
+   FREELLM_API_KEY=freellmapi-your-unified-key
+   FREELLM_MODEL=auto
    ```
 
-   Use the exact chat-completions URL, API key format, and model ID supplied by your FreeLLMAPI provider. The example URL above is a placeholder, not a verified FreeLLMAPI endpoint.
+   FreeLLMAPI documents the OpenAI-compatible chat endpoint as `/v1/chat/completions`, a unified Bearer key from its Keys dashboard, and `auto` as the automatic model selector. This app accepts either the `/v1` base URL or the full `/v1/chat/completions` URL and appends the endpoint when needed. The hostname must be publicly reachable from Render; `localhost` on Render points to the Render container, not your separate FreeLLMAPI machine.
 
 5. Start the app:
 
