@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: nova-ai-chatbot
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FREELLM_API_URL
+        sync: false
+      - key: FREELLM_API_KEY
+        sync: false
+      - key: FREELLM_MODEL
+        sync: false
+      - key: SYSTEM_PROMPT
+        value: You are a helpful, clear, and friendly AI assistant.
