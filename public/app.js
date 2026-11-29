@@ -184,6 +184,7 @@ async function checkGateway() {
   const dot = document.getElementById("statusDot");
   const connection = document.getElementById("connectionText");
   const model = document.getElementById("modelText");
+  const topStatus = document.getElementById("topStatus");
   try {
     const response = await fetch("/api/health");
     const data = await response.json();
@@ -191,10 +192,12 @@ async function checkGateway() {
     dot.classList.add("ready");
     connection.textContent = "Gateway connected";
     model.textContent = data.model || "AI model ready";
+    topStatus.innerHTML = "<i></i> GATEWAY READY";
   } catch {
     dot.classList.remove("ready");
     connection.textContent = "Gateway not configured";
     model.textContent = "Check Render settings";
+    topStatus.innerHTML = "<i></i> GATEWAY OFFLINE";
   }
 }
 
